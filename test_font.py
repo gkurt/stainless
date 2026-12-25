@@ -1,5 +1,5 @@
 """Shape text with HarfBuzz and check that exactly the lines the regular expressions match are hidden."""
-import re, sys
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -8,11 +8,13 @@ from fontTools.ttLib import TTFont
 
 import corpus
 from build import PHRASE, STYLES, ZERO
-from rules import RUST, SHARED
+import documents
+import rules
 
 HERE = Path(__file__).parent
-RUST_RE = [re.compile(r) for r in RUST]
-ALL_RE = RUST_RE + [re.compile(r) for r in SHARED]
+
+
+def show(line, mask): return "".join("█" if m else c for c, m in zip(line, mask))
 
 
 class Font:
@@ -24,6 +26,7 @@ class Font:
         self.font = hb.Font(hb.Face(hb.Blob.from_file_path(str(path))))
 
     def shape(self, line, *features):
+        if not line: return []
         buf = hb.Buffer(); buf.add_str(line); buf.guess_segment_properties()
         hb.shape(self.font, buf, {f: True for f in features})
         assert all(p.x_advance == 600 for p in buf.glyph_positions), line
@@ -31,19 +34,17 @@ class Font:
         return [i.codepoint for i in buf.glyph_infos]
 
     def hidden(self, line, *features):
-        """True or False; a line that is only partly hidden is an error."""
-        kinds = {g in self.plain for g in self.shape(line, *features)}
-        assert len(kinds) == 1, f"half hidden: {line!r}"
-        return kinds == {False}
+        """One True or False per character."""
+        return [g not in self.plain for g in self.shape(line, *features)]
 
 
 def check(name, lines):
     font, n = Font(), 0
     for line in lines:
         if not line or any(ord(c) not in font.cmap for c in line): continue
-        for expected, features in ((RUST_RE, ()), (ALL_RE, (ZERO,))):
-            want = any(r.match(line) for r in expected)
-            assert font.hidden(line, *features) == want, f"{name} {features}: want hidden={want}: {line!r}"
+        for zero, features in ((False, ()), (True, (ZERO,))):
+            want, got = rules.hidden(line, zero), font.hidden(line, *features)
+            assert got == want, f"{name} {features}: {line!r} want {show(line, want)!r} got {show(line, got)!r}"
         n += 1
     return f"{name}: font and regular expressions agree on {n} lines"
 
@@ -53,6 +54,12 @@ def check_corpus(name, n):
     if not lines: return f"{name}: skipped, no code found on this machine"
     corpus.random.Random(3).shuffle(lines)
     return check(name, lines[:n])
+
+
+def check_documents(n):
+    lines = documents.documents()
+    documents.random.Random(3).shuffle(lines)
+    return check("mixed documents", [l for _, l in lines[:n]]) if lines else "mixed documents: skipped, none on this machine"
 
 
 def typing(lines):
@@ -77,17 +84,39 @@ def styles():
     return f"styles: all {len(seen)} differ and leave Ruby alone"
 
 
+def mixed():
+    """In a document, exactly the Rust goes: not the sentences around it, not the Ruby."""
+    font = Font()
+    text = (HERE / "samples/notes.md").read_text("utf8")
+    start, end = text.index("    pub fn"), text.index("    }\n\nIt is")  # a lone brace could be any language
+    code = "\n".join("█" * len(line) for line in text[start:end].split("\n"))
+    want = text[:start] + code + text[end:]
+    for part in ("Err(CartError::Overflow)", ".unwrap()"): want = want.replace(part, "█" * len(part))
+    seen = [show(line, font.hidden(line)) for line in text.splitlines()]
+    assert seen == want.splitlines(), "\n".join(seen)
+    for line, want in [
+        ("Call Vec::new() and then x.unwrap() twice.", "Call ██████████ and then ██████████ twice."),
+        ("Use `let mut x = 5;` when it changes.", "Use `██████████████` when it changes."),
+        ("for each of the carts we call `Some(x)`,", "for each of the carts we call `███████`,"),
+        ("Rust is amazing, as long as nobody looks at it.", None),
+        ("If let me know, or use the pub instead; the match is on.", None),
+        ("- Return early if the type is a String.", None),
+    ]:
+        assert show(line, font.hidden(line)) == (want or line), show(line, font.hidden(line))
+    return "mixed: only the Rust in notes.md is hidden"
+
+
 def samples():
     font = Font()
     wrong = []
     for name in ("cart.rb", "tricky.rb", "other.txt"):
         for line in (HERE / "samples" / name).read_text("utf8").splitlines():
             line = line.replace("\t", "    ")
-            if line and font.hidden(line): wrong.append(f"{name}: {line}")
+            if any(font.hidden(line)): wrong.append(f"{name}: {line}")
             # Even with zero tolerance, Ruby may lose nothing but lone brackets.
-            if name.endswith(".rb") and line.strip(" [](){},;") and font.hidden(line, ZERO): wrong.append(f"{ZERO}: {line}")
+            if name.endswith(".rb") and line.strip(" [](){},;") and any(font.hidden(line, ZERO)): wrong.append(f"{ZERO}: {line}")
     assert not wrong, wrong
-    left = [l for l in (HERE / "samples/main.rs").read_text("utf8").splitlines() if l and not font.hidden(l)]
+    left = [l for l in (HERE / "samples/main.rs").read_text("utf8").splitlines() if l and not all(font.hidden(l))]
     return "samples: Ruby and others stay visible. Rust still showing: " + " / ".join(l.strip() for l in left)
 
 
@@ -96,7 +125,7 @@ if __name__ == "__main__":
     rust = [l for l in (HERE / "samples/main.rs").read_text("utf8").splitlines() if l]
     every = [l.replace("\t", "    ") for p in sorted((HERE / "samples").iterdir()) for l in p.read_text("utf8").splitlines()]
     with ProcessPoolExecutor(6) as pool:
-        jobs = [pool.submit(styles), pool.submit(samples), pool.submit(typing, rust), pool.submit(check, "sample files", every)]
+        jobs = [pool.submit(styles), pool.submit(mixed), pool.submit(samples), pool.submit(typing, rust), pool.submit(check, "sample files", every), pool.submit(check_documents, 2 * n)]
         for name in corpus.SETS:
             jobs.append(pool.submit(check_corpus, name, n))
         bad = 0

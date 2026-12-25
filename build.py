@@ -1,9 +1,10 @@
 """Build Stainless: a monospace font that spots Rust and hides it.
 
-For each line the font, on its own:
+The font, on its own, works out which lines are sentences, then looks for Rust in the
+other lines, between backticks in sentences, and in single words. For each such search it:
   1. puts an invisible marker after every character,
-  2. walks a state machine along the line, leaving its state in each marker,
-  3. if the line turned out to be Rust, sends that news back to the first character,
+  2. walks a state machine along the text, leaving its state in each marker,
+  3. if the text turned out to be Rust, sends that news back to the first character,
   4. folds every marker into its character, which comes out normal or hidden.
 """
 from collections import Counter
@@ -16,8 +17,8 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables import otTables as ot
 
-from automaton import ACCEPT, ALPHABET, OTHER, pack
-from rules import RUST, SHARED
+from automaton import ACCEPT, ALPHABET, OTHER, merge, one_machine, pack
+from rules import CODE_START, PROSE, RUST, SHARED, SURELY_PROSE, WORDS
 
 HERE = Path(__file__).parent
 SOURCE = HERE / "source/JetBrainsMono-Regular.ttf"
@@ -186,7 +187,7 @@ def base_font():
     return font
 
 
-def build(style="Redacted", machines=None, zero=None):
+def build(style, prose, machines, zero, words):
     font = base_font()
     glyf, hmtx, cmap = font["glyf"], font["hmtx"], font.getBestCmap()
     width = hmtx["a"][0]
@@ -207,16 +208,19 @@ def build(style="Redacted", machines=None, zero=None):
         return new(name, pen.glyph())
 
     # Markers. "hide" doubles as the state for "this is Rust, whatever follows".
-    count = max(len(m[1]) for m in machines + zero)
+    count = max(len(m[1]) for m in [prose, *machines, *zero, *words])
     states = [new("hide", advance=0)] + [new(f"state{i}", advance=0) for i in range(1, count)]
     new("blank", advance=0); new("show", advance=0)
 
     # Hidden characters. Each remembers its character until a style is applied.
-    bar = outline([(-6, -170, width + 6, 800, True)])
+    bar = outline([(-40, -170, width + 40, 800, True)])  # overlaps its neighbours, or thin seams show
     hidden = {g: new(f"{g}.hid", outline([]) if g == "space" else bar) for g in ascii_glyph.values()}
     for g in glyphs_of[OTHER]: hidden[g] = "other.hid"
     new("other.hid", bar)
     ink = [g for g in dict.fromkeys(hidden.values()) if g != "space.hid"]
+
+    # Where sentences wait while the rest of the text is judged. Never drawn.
+    new_aside = {g: new(f"{g}.aside") for g in base}
 
     new("tofu", outline([(70, 0, 530, 730, True), (120, 50, 480, 680, False)]))
     for g in ascii_glyph.values():
@@ -233,32 +237,52 @@ def build(style="Redacted", machines=None, zero=None):
     write = [rules.single({g: p for g in any_hidden}) for p in phrase]
     next_curse = rules.single({c: curses[(i + 1) % len(curses)] for i, c in enumerate(curses)})
 
-    for feature, group in (("ccmp", machines), (ZERO, zero)):
-        for machine in group:
-            _, table, ends, _ = machine
-            marked = ot.MultipleSubst(); marked.mapping = {g: [g, "blank"] for g in base}
-            rules.add(2, [marked], feature)
-            rules.add(6, machine_lookup(rules, machine, states, set_state, glyphs_of), feature)
-            # Patterns that end in $ count only when the line stops there.
-            last = [states[s] for s in ends if s != ACCEPT]
-            if last:
-                to_hide = rules.single({g: "hide" for g in last})
-                rules.add(6, [rules.context([], [last], [base]), rules.context([], [last], [], to_hide)], feature)
-            others = states[1:len(table)]
-            back = ot.ReverseChainSingleSubst(); back.Format = 1
-            back.Coverage = coverage(rules.sort(others)); back.Substitute = ["hide"] * len(others)
-            back.BacktrackCoverage, back.BacktrackGlyphCount = [], 0
-            back.LookAheadCoverage = [coverage(rules.sort(base)), coverage(["hide"])]; back.LookAheadGlyphCount = 2
-            back.GlyphCount = len(others)
-            rules.add(8, [back], feature)
-            rules.single({g: "show" for g in others}, feature)
-            fold = ot.LigatureSubst(); fold.ligatures = {}
-            for g in base:
-                fold.ligatures[g] = []
-                for marker, result in (("hide", hidden[g]), ("show", g)):
-                    lig = ot.Ligature(); lig.LigGlyph, lig.Component, lig.CompCount = result, [marker], 2
-                    fold.ligatures[g].append(lig)
-            rules.add(4, [fold], feature)
+    aside = {g: new_aside[g] for g in base}
+    steps = {}
+
+    def run(machine, result, feature="ccmp", breaks=()):
+        """Run one machine over the text and turn what it matches into result[character].
+        Characters in `breaks` stay out of it, so what lies between them is judged alone."""
+        _, table, ends, _ = machine
+        seen = [g for g in base if g not in breaks]
+        marked = ot.MultipleSubst(); marked.mapping = {g: [g, "blank"] for g in seen}
+        rules.add(2, [marked], feature)
+        key = id(machine)
+        if key not in steps: steps[key] = machine_lookup(rules, machine, states, set_state, glyphs_of)
+        rules.add(6, steps[key], feature)
+        # Patterns that end in $ count only when the text stops there.
+        last = [states[s] for s in ends if s != ACCEPT]
+        if last:
+            to_hide = rules.single({g: "hide" for g in last})
+            rules.add(6, [rules.context([], [last], [seen]), rules.context([], [last], [], to_hide)], feature)
+        others = states[1:len(table)]
+        back = ot.ReverseChainSingleSubst(); back.Format = 1
+        back.Coverage = coverage(rules.sort(others)); back.Substitute = ["hide"] * len(others)
+        back.BacktrackCoverage, back.BacktrackGlyphCount = [], 0
+        back.LookAheadCoverage = [coverage(rules.sort(seen)), coverage(["hide"])]; back.LookAheadGlyphCount = 2
+        back.GlyphCount = len(others)
+        rules.add(8, [back], feature)
+        rules.single({g: "show" for g in others}, feature)
+        fold = ot.LigatureSubst(); fold.ligatures = {}
+        for g in seen:
+            fold.ligatures[g] = []
+            for marker, folded in (("hide", result[g]), ("show", g)):
+                lig = ot.Ligature(); lig.LigGlyph, lig.Component, lig.CompCount = folded, [marker], 2
+                fold.ligatures[g].append(lig)
+        rules.add(4, [fold], feature)
+
+    tick, space = ascii_glyph["`"], ascii_glyph[" "]
+    back_again = {a: g for g, a in aside.items()}
+    # Sentences step aside while whole lines are judged, then trade places with them
+    # while the text between backticks is judged. Last come single words.
+    run(prose, aside)
+    for machine in machines: run(machine, hidden)
+    for machine in zero: run(machine, hidden, ZERO)
+    rules.single({**aside, **back_again}, "ccmp")
+    run(prose, aside, breaks=[tick])
+    for machine in machines: run(machine, hidden, breaks=[tick])
+    rules.single(back_again, "ccmp")
+    for machine in words: run(machine, hidden, breaks=[tick, space])
 
     def apply(name, *features):
         if name == "Blank": rules.single({g: "space.hid" for g in any_ink}, *features)
@@ -299,15 +323,16 @@ def build(style="Redacted", machines=None, zero=None):
 
 
 def main():
-    machines, zero = pack(RUST), pack(SHARED)
-    print("machines:", [f"{len(m[1])} states" for m in machines + zero])
+    prose = merge(merge(one_machine(PROSE), one_machine(CODE_START), unless=True), one_machine(SURELY_PROSE))
+    parts = prose, pack(RUST), pack(SHARED), pack(WORDS)
+    print("states:", len(prose[1]), *[[len(m[1]) for m in group] for group in parts[1:]])
     (HERE / "dist").mkdir(exist_ok=True)
     with ProcessPoolExecutor(4) as pool:
-        for line in pool.map(save, STYLES, [machines] * len(STYLES), [zero] * len(STYLES)): print(line)
+        for line in pool.map(save, STYLES, [parts] * len(STYLES)): print(line)
 
 
-def save(style, machines, zero):
-    font = build(style, machines, zero)
+def save(style, parts):
+    font = build(style, *parts)
     path = HERE / "dist" / f"Stainless{'' if style == 'Redacted' else '-' + style}.ttf"
     font.save(path)
     if style == "Redacted":

@@ -131,3 +131,60 @@ SHARED = [
     rf"^ *{ID}(?:::{ID})+\(.*[,;({{]$",
     r"^ *\.[a-z_0-9]+(?:\(.*|\?.*|;|,)?$",
 ]
+
+# In documents, code sits between sentences. A line that starts like a sentence is never hidden
+# whole: only the code inside it is.
+LEAD = r"^ *(?:[-*+>#]+ +|[0-9]+[.)] +)*[\"(*_\[]*"
+PROSE = [
+    LEAD + r"(?:[A-Za-z][A-Za-z'-]+|[aAI])[*_)\"]* +[A-Za-z`\"'\[]",
+    LEAD + r"[A-Z][a-z']*[,.;]? +[A-Za-z0-9`\"'\[&#]",
+    LEAD + r"[A-Z][a-z]+: +[A-Za-z]+ +[A-Za-z`]",
+]
+# These settle it, even for a wrapped sentence that happens to start with "for" or "use".
+SURELY_PROSE = [
+    r"^ *[a-z]+(?: +[a-z]+){4}[ ,.]",
+    r"^[^\"/]*`",
+]
+# Otherwise, a line starting with one of these is code. (Must match before PROSE does.)
+CODE_START = [
+    r"^ *(?:pub|let|use|fn|impl|struct|enum|trait|mod|const|static|unsafe|async|extern|where|match|if|while|for|loop|return|type|else|move|ref|mut|dyn|in|as|break|crate|default|union) ",
+]
+
+# Single words that are Rust on their own, for sentences that mention code without backticks.
+W = r"^[(\"\[]*"
+WORDS = [
+    W + r"&(?:mut|dyn|self|str)[)\",.;:]*$",
+    W + r"&?(?:Option|Result|Vec|Box|Arc|Rc|RefCell|PhantomData|NonNull)(?:::)?<",
+    W + r"(?:Vec|Box|Arc|Rc|String|HashMap|RefCell|Mutex|Self|crate|super|std|core|alloc)::[A-Za-z<{*]",
+    W + r"[a-z_][a-z0-9_]*::(?:[A-Z<{*]|[a-z0-9]*_|[a-z0-9]+\(\))",
+    W + r"[A-Z][A-Za-z0-9]*::(?:new|default|from|(?:with|from|try|new)_[a-z0-9_]+)\(",
+    r".*[A-Za-z0-9_)]\.(?:unwrap|into_iter|iter_mut|as_ref|as_mut|unwrap_or_default)\(\)",
+    r"^\.(?:unwrap|expect|into_iter|iter_mut|as_ref|as_mut|collect|map_err)\(\)",
+    W + r"(?:println|eprintln|eprint|vec|dbg|macro_rules|assert_eq|assert_ne|unimplemented)!",
+    W + r"(?:panic|todo|format|assert|write|writeln|matches)!\(",
+    W + r"#!?\[(?:derive|cfg|test|inline|allow|deny|must_use|no_std|no_main|repr|tokio|serde)",
+    W + r"(?:Ok|Err|Some)\([^)]",
+    W + r"Ok\(\(\)\)",
+    r".*[A-Za-z0-9_]::<",
+    r".*<'[a-z_]+[,>]",
+]
+
+
+def hidden(line, zero=False):
+    """The reference for what the font does: one True or False per character."""
+    import re
+    def match(patterns, text): return any(re.match(p, text) for p in patterns)
+    def prose(text): return match(SURELY_PROSE, text) or match(PROSE, text) and not match(CODE_START, text)
+    def spans(pattern): return [m.span() for m in re.finditer(pattern, line)]
+    out = [False] * len(line)
+    def hide(a, b): out[a:b] = [True] * (b - a)
+    if not prose(line):
+        if match(RUST, line) or zero and match(SHARED, line): hide(0, len(line))
+    else:
+        for a, b in spans("[^`]+"):
+            if not prose(line[a:b]) and match(RUST, line[a:b]): hide(a, b)
+    if not all(out):
+        shown = "".join(" " if h else c for c, h in zip(line, out))
+        for m in re.finditer("[^ `]+", shown):
+            if match(WORDS, m[0]): hide(*m.span())
+    return out

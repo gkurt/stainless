@@ -2,7 +2,7 @@
 import os, random, re, sys
 from itertools import islice
 from pathlib import Path
-from rules import RUST, SHARED
+from rules import hidden
 
 HOME = Path.home()
 SETS = {
@@ -52,18 +52,17 @@ def lines(name, n=900, seed=1):
     return [l for l in out if l.strip() and len(l) < 200]
 
 if __name__ == "__main__":
-    rust = [re.compile(r) for r in RUST]
-    both = rust + [re.compile(r) for r in SHARED]
     rng = random.Random(2)
     for name in SETS:
         ls = lines(name)
         if not ls: print(name, "none found"); continue
         ls = rng.sample(ls, min(len(ls), 20000))
-        hit = [l for l in ls if any(r.match(l) for r in rust)]
-        z = sum(any(r.match(l) for r in both) for l in ls)
-        print(f"{name:11} {len(ls):6} lines  hidden {len(hit)/len(ls):7.2%}  zero tolerance {z/len(ls):7.2%}")
+        total = sum(map(len, ls))
+        now = [hidden(l) for l in ls]
+        hit = [l for l, h in zip(ls, now) if any(h)]
+        z = sum(sum(hidden(l, True)) for l in ls)
+        print(f"{name:11} {len(ls):6} lines  hidden {sum(map(sum, now))/total:7.2%}  zero tolerance {z/total:7.2%}")
         if "-v" in sys.argv:
-            show = [l for l in ls if not any(r.match(l) for r in (both if "-z" in sys.argv else rust))] if name == "Rust" else hit
+            show = [l for l in ls if not any(hidden(l, "-z" in sys.argv))] if name == "Rust" else hit
             for l in rng.sample(show, min(len(show), 25)):
-                why = next((r.pattern[:40] for r in rust if r.match(l)), "")
-                print("   ", l[:100], "   <<", why)
+                print("   ", l[:120])

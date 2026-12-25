@@ -4,13 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stainless: a font that hides Rust</title>
-<meta name="description" content="A monospace font that spots Rust code and hides it as you type. No script, only the font.">
+<meta name="description" content="A monospace font that hides the Rust in whatever you read and leaves the prose and the Ruby. No script, only the font.">
+<link rel="canonical" href="https://gkurt.com/stainless/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gkurt.com/stainless/">
+<meta property="og:title" content="Stainless: a font that hides Rust">
+<meta property="og:description" content="A monospace font that hides the Rust in whatever you read and leaves the prose and the Ruby. No script, only the font.">
+<meta property="og:image" content="https://gkurt.com/stainless/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A note with sentences, Ruby and Rust, all in one font. The Rust is black bars, the rest is readable.">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 @font-face { font-family: Stainless; src: url(dist/Stainless.woff2) format("woff2"); }
 :root { --ink: #16181a; --soft: #5c6166; --line: #c3c7ca; --page: #e4e6e7; --sheet: #f6f7f7; --features: "ccmp" 1; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 Stainless, monospace; }
-main { max-width: 1400px; margin: 0 auto; padding: clamp(24px, 5vw, 64px) clamp(16px, 4vw, 56px); }
+main { max-width: 1000px; margin: 0 auto; padding: clamp(24px, 5vw, 64px) clamp(16px, 4vw, 56px); }
 h1 { font-size: clamp(40px, 8vw, 104px); line-height: 1; letter-spacing: 0; margin: 0 0 20px; font-weight: 400; }
 .intro { max-width: 62ch; margin: 0 0 40px; }
 .bar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-bottom: 16px; }
@@ -26,33 +36,29 @@ button { cursor: pointer; margin-left: auto; user-select: none; touch-action: no
 button:active, .away button { background: var(--ink); color: var(--sheet); }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
-.files { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .file { min-width: 0; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
 .file label { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 14px; }
-textarea { flex: 1; width: 100%; height: 60vh; min-height: 420px; padding: 16px; border: 0; background: none; color: inherit; resize: none; display: block;
+textarea { width: 100%; height: 640px; padding: 20px 24px; border: 0; background: none; color: inherit; resize: none; display: block;
   font: 15px/1.6 Stainless, monospace; font-feature-settings: var(--features); white-space: pre; overflow: auto; tab-size: 4; }
 .file:focus-within { border-color: var(--ink); } textarea:focus { outline: none; }
 .away { --features: "ccmp" 0 !important; }
 footer { margin-top: 32px; color: var(--soft); max-width: 76ch; font-size: 14px; }
 a { color: var(--ink); }
-@media (max-width: 860px) { .files { grid-template-columns: 1fr; } textarea { height: 50vh; min-height: 320px; } button { margin-left: 0; } }
+@media (max-width: 860px) { button { margin-left: 0; } }
 </style>
 </head>
 <body>
 <main>
   <h1>Stainless</h1>
-  <p class="intro">DHH thinks Rust is an amazing language, as long as he doesn’t have to look at it. This font takes care of that. It reads each line, and if the line is Rust, it hides it.</p>
+  <p class="intro">DHH thinks Rust is an amazing language, as long as he doesn’t have to look at it. This font reads along with him. Prose stays, Ruby stays, and any Rust in between is hidden.</p>
   <div class="bar">
     <fieldset id="styles"><legend>How to hide it</legend></fieldset>
     <label class="check"><input type="checkbox" id="zero"> Zero tolerance</label>
     <button id="peek" type="button">Hold to look</button>
   </div>
-  <div class="files">
-    <div class="file"><label for="rust">main.rs</label><textarea id="rust" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
-    <div class="file"><label for="ruby">cart.rb</label><textarea id="ruby" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
-  </div>
+  <div class="file"><label for="doc">notes.md</label><textarea id="doc" wrap="off" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
   <footer>
-    <p>Same font in both files. Type anywhere: there is no script reading your text, only the font. Zero tolerance also hides lines Rust shares with other languages, such as a lone closing brace.</p>
+    <p>Type or paste anything. No script reads your text, only the font. Zero tolerance also hides lines Rust shares with other languages, such as a lone closing brace.</p>
     <p><a href="dist/Stainless.ttf" download>Download the font</a> or <a href="https://github.com/gkurt/stainless">see the source</a>. Based on JetBrains Mono, under the <a href="OFL.txt">SIL Open Font License</a>. Not affiliated with DHH, Ruby or the Rust project.</p>
   </footer>
 </main>
@@ -74,8 +80,7 @@ $("peek").addEventListener("pointerdown", e => { e.target.setPointerCapture(e.po
 for (const type of ["pointerup", "pointercancel", "blur", "keyup"]) $("peek").addEventListener(type, () => look(false));
 $("peek").addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") look(true); });
 
-for (const [id, file] of [["rust", "main.rs"], ["ruby", "cart.rb"]])
-  fetch("samples/" + file).then(r => r.text()).then(text => { $(id).value = text; });
+fetch("samples/notes.md").then(r => r.text()).then(text => { $("doc").value = text; });
 </script>
 </body>
 </html>

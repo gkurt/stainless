@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Source of share.png, the link preview. See README for the command that renders it. -->
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Stainless; src: url(dist/Stainless.ttf); }
+* { margin: 0; box-sizing: border-box; }
+body { width: 1200px; height: 630px; overflow: hidden; background: #e4e6e7; color: #16181a; font-family: Stainless; padding: 56px 64px; display: flex; flex-direction: column; }
+h1 { font-size: 104px; line-height: 1; font-weight: 400; margin: -8px 0 0 -7px; }
+p { font-size: 34px; margin-top: 12px; }
+pre { margin-top: auto; font: 26px/1.42 Stainless; background: #f6f7f7; border: 2px solid #c3c7ca; border-radius: 10px; padding: 18px 28px 20px; }
+</style>
+<h1>Stainless</h1>
+<p>A font that hides Rust, and only Rust.</p>
+<pre>The first version is a method on the cart:
+    def total = line_items.sum { |item| item.price }
+
+The second one is a small Rust service:
+    pub fn total(&amp;self) -> u64 {
+        self.items.iter().map(|item| item.price).sum()
+
+It returns `Option&lt;u64>` now. It is faster, and it works.</pre>

@@ -124,8 +124,9 @@ def shrink(classes, table, ends, start):
     return list(columns.values()), [list(row) for row in zip(*columns)], {block[s] for s in ends}, block[start]
 
 
-def merge(a, b, limit):
-    """One machine that matches what either of two machines matches."""
+def merge(a, b, limit=3000, unless=False):
+    """One machine that matches what either of two machines matches.
+    With `unless`: what a matches, except where b matched earlier in the line."""
     (classes_a, table_a, ends_a, start_a), (classes_b, table_b, ends_b, start_b) = a, b
     of_b = {ch: k for k, cls in enumerate(classes_b) for ch in cls}
     groups = {}
@@ -133,18 +134,29 @@ def merge(a, b, limit):
         for ch in cls: groups.setdefault((i, of_b[ch]), []).append(ch)
     index, todo, table = {None: ACCEPT, (start_a, start_b): 1}, [(start_a, start_b)], [[ACCEPT] * len(groups)]
     ends = {ACCEPT}
-    for x, y in todo:
+    for pair in todo:
+        if pair == "never":
+            table.append([index[pair]] * len(groups))
+            continue
+        x, y = pair
         if x in ends_a or y in ends_b: ends.add(index[x, y])
         row = []
         for i, j in groups:
             pair = table_a[x][i], table_b[y][j]
-            if ACCEPT in pair: pair = None
+            if unless and pair[1] == ACCEPT and pair[0] != ACCEPT: pair = "never"
+            elif ACCEPT in pair: pair = None
             if pair not in index:
                 index[pair] = len(index); todo.append(pair)
                 if len(index) > limit: raise TooBig(limit)
             row.append(index[pair])
         table.append(row)
     return shrink(list(groups.values()), table, ends, 1)
+
+
+def one_machine(patterns):
+    machine, *rest = [compile_rules([p]) for p in patterns]
+    for m in rest: machine = merge(machine, m)
+    return machine
 
 
 def pack(patterns, limit=160):

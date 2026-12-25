@@ -2,11 +2,13 @@
 
 **[Try it](https://gkurt.com/stainless/)** or [download the font](https://gkurt.com/stainless/dist/Stainless.ttf)
 
-A monospace font that spots Rust code and hides it. Made for DHH, who finds Rust
+A monospace font for documents that mix prose and code. It hides the Rust and nothing else. Made for DHH, who finds Rust
 amazing as long as he doesn't have to look at it (paraphrased; he is not involved).
 
 There is no script or plugin. The detection runs in the font's own layout rules (GSUB),
-so it works as you type: `fn main` is fine, `fn main(` is gone. Ruby is left alone.
+so it works in anything you read or type. Sentences stay, Ruby stays:
+
+![A note with sentences, Ruby and Rust. The Rust is black bars.](share.png)
 
 ## Ways to hide it
 
@@ -27,32 +29,39 @@ In CSS: `font-feature-settings: "ss05", "ss10"`. To see everything: `"ccmp" 0`.
 
 ## How it works
 
-`rules.py` describes Rust as ordinary regular expressions. `automaton.py` compiles them to
+The font first works out which lines are sentences. Then it looks for Rust in three places:
+
+- **Lines of code**: a line that is Rust is hidden whole.
+- **Between backticks**: in a sentence, only the quoted code is hidden.
+- **Single words**: `Vec::new()` or `.unwrap()` in a sentence without backticks.
+
+`rules.py` describes all of this as ordinary regular expressions. `automaton.py` compiles them to
 state machines, and `build.py` writes those as GSUB lookups. For each machine the font:
 
 1. puts an invisible marker after every character;
-2. walks along the line, storing the machine's state in each marker;
-3. if the line is Rust, passes that back to the first character;
+2. walks along the text, storing the machine's state in each marker;
+3. if the text is Rust, passes that back to its first character;
 4. folds the markers away, leaving normal or hidden characters of the same width.
 
 ## How well it works
 
-Share of non-blank lines hidden, from `corpus.py` on code found on the author's machine:
+In the README files of 250 crates, which mix prose and labeled Rust (`documents.py`), the font hides
+66% of the text in Rust blocks and 1.3% of the prose. In samples, nearly all of that 1.3% was Rust
+quoted in a sentence.
+
+In source files (`corpus.py`), share of text hidden:
 
 | Language | Lines | Default | Zero tolerance |
 | --- | --- | --- | --- |
-| Rust | 20000 | 64.20% | 85.97% |
-| Python | 15400 | 0.01% | 0.85% |
-| C headers | 807 | 0.00% | 28.87% |
-| TypeScript | 10551 | 0.00% | 34.11% |
-| JavaScript | 17765 | 0.04% | 57.70% |
-| C++ | 20000 | 3.57% | 64.40% |
-| CSS | 10663 | 0.00% | 66.18% |
-| Markdown | 20000 | 0.07% | 9.52% |
-| Kotlin | 2205 | 0.14% | 20.77% |
-
-About a fifth of Rust lines are lone brackets or plain comments, which any language could
-have. Leaving those out, the default hides about 80% of Rust.
+| Rust | 20000 | 76.50% | 89.23% |
+| Python | 15400 | 0.01% | 0.16% |
+| C headers | 807 | 0.00% | 25.29% |
+| TypeScript | 10551 | 0.00% | 29.17% |
+| JavaScript | 17765 | 0.09% | 51.89% |
+| C++ | 20000 | 4.70% | 59.85% |
+| CSS | 10669 | 0.00% | 66.85% |
+| Markdown | 20000 | 0.07% | 5.67% |
+| Kotlin | 2205 | 0.09% | 8.76% |
 
 A font sees one line at a time, so lines that could be any language stay visible unless
 `ss10` is on. Lines that look the same in Rust and a relative do get hidden: C++ paths such as
@@ -64,7 +73,8 @@ Ruby is checked against two hand-written samples, `samples/cart.rb` and the deli
 ## Limits
 
 - Tested in Chromium and HarfBuzz only. The app must apply the `ccmp` feature.
-- If a long line wraps, each piece is judged alone, so part of it can show.
+- If a line wraps, each piece is judged alone. Part of a long line of Rust can show.
+- Rust quoted in a sentence without backticks is found word by word, so `let mut x = 5` stays there.
 - Bold or italic inside a line also splits it.
 - This is a joke, not a security tool: the text can still be selected and copied.
 - Latin letters only.
@@ -81,6 +91,12 @@ uv pip install -p .venv -r requirements.txt
 
 `index.html` is the demo; serve the folder with `python -m http.server`.
 Every push to `main` builds, tests and deploys the site.
+
+The link preview, `share.png`, is a 1200x630 screenshot of `share.html`:
+
+```
+chrome --headless --hide-scrollbars --disable-lcd-text --allow-file-access-from-files --window-size=1200,630 --virtual-time-budget=3000 --screenshot=share.png share.html
+```
 
 ## License
 
