@@ -50,6 +50,7 @@ def check(name, lines):
 
 def check_corpus(name, n):
     lines = corpus.lines(name)
+    if not lines: return f"{name}: skipped, no code found on this machine"
     corpus.random.Random(3).shuffle(lines)
     return check(name, lines[:n])
 
@@ -93,8 +94,9 @@ def samples():
 if __name__ == "__main__":
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 3000
     rust = [l for l in (HERE / "samples/main.rs").read_text("utf8").splitlines() if l]
+    every = [l.replace("\t", "    ") for p in sorted((HERE / "samples").iterdir()) for l in p.read_text("utf8").splitlines()]
     with ProcessPoolExecutor(6) as pool:
-        jobs = [pool.submit(styles), pool.submit(samples), pool.submit(typing, rust)]
+        jobs = [pool.submit(styles), pool.submit(samples), pool.submit(typing, rust), pool.submit(check, "sample files", every)]
         for name in corpus.SETS:
             jobs.append(pool.submit(check_corpus, name, n))
         bad = 0

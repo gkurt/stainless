@@ -1,5 +1,7 @@
 # Stainless
 
+**[Try it](https://gkurt.com/stainless/)** or [download the font](https://gkurt.com/stainless/dist/Stainless.ttf)
+
 A monospace font that spots Rust code and hides it. Made for DHH, who finds Rust
 amazing as long as he doesn't have to look at it (paraphrased; he is not involved).
 
@@ -78,6 +80,7 @@ uv pip install -p .venv -r requirements.txt
 ```
 
 `index.html` is the demo; serve the folder with `python -m http.server`.
+Every push to `main` builds, tests and deploys the site.
 
 ## License
 
