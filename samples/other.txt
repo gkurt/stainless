@@ -1,0 +1,29 @@
+func (c *Cart) Add(name string, qty int) error {
+	if err != nil {
+	for i := range items {
+	if x := f(); x > 3 {
+	return fmt.Errorf("no %w", err)
+func total(items: [Item]) -> Double {
+    guard let first = items.first else { return 0 }
+    let name: String = "chair"
+    var total = items.map { $0.price }.reduce(0, +)
+def total(self, items: list[Item]) -> float:
+    return sum(item.price for item in items)
+let count = 0
+const add = (a, b) => a + b
+let user: string | undefined;
+for (const item of items) {
+switch (kind) { default: return items?.length; }
+export default async function handler(req, res) {
+auto total(const Cart& cart) -> double {
+template <typename T> class Box { T value; };
+#include <iostream>
+#[ this is a comment ]
+SELECT * FROM carts WHERE total > 100;
+Rust is amazing. We use it every day, and we match on price.
+Use the fn key, or let me know if it breaks.
+Is this for real? Some (not all) people think so; ask them!
+let us go; if we wait, we miss it.
+if a.ok && b.Get().Ready {
+if p := &cart; *p.n > 1 {
+for !done() && n < 3 {
