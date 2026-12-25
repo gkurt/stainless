@@ -104,29 +104,60 @@ def compile_rules(patterns, limit=3000):
         moves = [m for n in nodes for m in nfa.moves[n]]
         table.append([number(nfa.close({to for s, to in moves if cls[0] in s})) for cls in classes])
 
-    # Merge states that behave the same.
-    block = [0 if s == 0 else 1 + (s in ends) for s in range(len(table))]
+    return shrink(classes, table, ends, start)
+
+
+def shrink(classes, table, ends, start):
+    """Merge states that behave the same. ACCEPT keeps number 0."""
+    block = [0 if s == ACCEPT else 1 + (s in ends) for s in range(len(table))]
+    size = len(set(block))
     while True:
         ids = {}
-        new = [ids.setdefault((block[s], *(block[t] for t in table[s])), len(ids)) for s in range(len(table))]
-        if len(ids) == len(set(block)): break
-        block = new
-    small = [None] * (max(block) + 1)
+        block = [ids.setdefault((block[s], *[block[t] for t in table[s]]), len(ids)) for s in range(len(table))]
+        if len(ids) == size: break
+        size = len(ids)
+    small = [None] * size
     for s, b in enumerate(block): small[b] = [block[t] for t in table[s]]
-    return classes, small, {block[s] for s in ends}, block[start]
+    # Classes that always lead to the same place are one class.
+    columns = {}
+    for cls, column in zip(classes, zip(*small)): columns.setdefault(column, []).extend(cls)
+    return list(columns.values()), [list(row) for row in zip(*columns)], {block[s] for s in ends}, block[start]
 
 
-def pack(patterns, limit=450):
-    """Split the patterns over a few machines. One machine for all of them would need a state
+def merge(a, b, limit):
+    """One machine that matches what either of two machines matches."""
+    (classes_a, table_a, ends_a, start_a), (classes_b, table_b, ends_b, start_b) = a, b
+    of_b = {ch: k for k, cls in enumerate(classes_b) for ch in cls}
+    groups = {}
+    for i, cls in enumerate(classes_a):
+        for ch in cls: groups.setdefault((i, of_b[ch]), []).append(ch)
+    index, todo, table = {None: ACCEPT, (start_a, start_b): 1}, [(start_a, start_b)], [[ACCEPT] * len(groups)]
+    ends = {ACCEPT}
+    for x, y in todo:
+        if x in ends_a or y in ends_b: ends.add(index[x, y])
+        row = []
+        for i, j in groups:
+            pair = table_a[x][i], table_b[y][j]
+            if ACCEPT in pair: pair = None
+            if pair not in index:
+                index[pair] = len(index); todo.append(pair)
+                if len(index) > limit: raise TooBig(limit)
+            row.append(index[pair])
+        table.append(row)
+    return shrink(list(groups.values()), table, ends, 1)
+
+
+def pack(patterns, limit=160):
+    """Combine the patterns into a few machines. One machine for all of them would need a state
     for every combination of half-finished matches."""
-    groups = []
-    for p in patterns:
+    machines = []
+    for one in (compile_rules([p]) for p in patterns):
         best = None
-        for g in groups:
-            try: grown = compile_rules(g[0] + [p], limit)
+        for i, m in enumerate(machines):
+            try: grown = merge(m, one, limit)
             except TooBig: continue
-            cost = len(grown[1]) - len(g[1][1])
-            if best is None or cost < best[0]: best = cost, g, grown
-        if best: best[1][0].append(p); best[1][1] = best[2]
-        else: groups.append([[p], compile_rules([p], limit)])
-    return [machine for _, machine in groups]
+            cost = len(grown[1]) - len(m[1])
+            if best is None or cost < best[0]: best = cost, i, grown
+        if best: machines[best[1]] = best[2]
+        else: machines.append(one)
+    return machines

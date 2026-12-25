@@ -39,14 +39,25 @@ Share of non-blank lines hidden, from `corpus.py` on code found on the author's 
 
 | Language | Lines | Default | Zero tolerance |
 | --- | --- | --- | --- |
-| Rust | 20000 | 55.27% | 83.34% |
-| Python | 20000 | 0.01% | 0.79% |
-| C headers | 4905 | 0.06% | 37.55% |
-| TypeScript | 20000 | 0.03% | 34.80% |
-| JavaScript | 20000 | 0.01% | 55.37% |
+| Rust | 20000 | 64.20% | 85.97% |
+| Python | 15400 | 0.01% | 0.85% |
+| C headers | 807 | 0.00% | 28.87% |
+| TypeScript | 10551 | 0.00% | 34.11% |
+| JavaScript | 17765 | 0.04% | 57.70% |
+| C++ | 20000 | 3.57% | 64.40% |
+| CSS | 10663 | 0.00% | 66.18% |
+| Markdown | 20000 | 0.07% | 9.52% |
+| Kotlin | 2205 | 0.14% | 20.77% |
+
+About a fifth of Rust lines are lone brackets or plain comments, which any language could
+have. Leaving those out, the default hides about 80% of Rust.
 
 A font sees one line at a time, so lines that could be any language stay visible unless
-`ss10` is on. Swift's `if let` and `for x in y {`, `///` comments, and Zig's `fn` do get hidden.
+`ss10` is on. Lines that look the same in Rust and a relative do get hidden: C++ paths such as
+`std::string` and `struct Name {`, Swift's `if let` and `for x in y {`, `///` comments, Zig's `fn`.
+
+Ruby is checked against two hand-written samples, `samples/cart.rb` and the deliberately awkward
+`samples/tricky.rb`. Nothing in them may be hidden, apart from lone brackets with `ss10`.
 
 ## Limits
 

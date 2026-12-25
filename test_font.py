@@ -48,6 +48,12 @@ def check(name, lines):
     return f"{name}: font and regular expressions agree on {n} lines"
 
 
+def check_corpus(name, n):
+    lines = corpus.lines(name)
+    corpus.random.Random(3).shuffle(lines)
+    return check(name, lines[:n])
+
+
 def typing(lines):
     """Every prefix, as if someone were typing."""
     return check("typing", [line[:i] for line in lines for i in range(1, len(line) + 1)])
@@ -73,12 +79,12 @@ def styles():
 def samples():
     font = Font()
     wrong = []
-    for name in ("cart.rb", "other.txt"):
+    for name in ("cart.rb", "tricky.rb", "other.txt"):
         for line in (HERE / "samples" / name).read_text("utf8").splitlines():
             line = line.replace("\t", "    ")
             if line and font.hidden(line): wrong.append(f"{name}: {line}")
             # Even with zero tolerance, Ruby may lose nothing but lone brackets.
-            if name == "cart.rb" and line.strip(" [](){},;") and font.hidden(line, ZERO): wrong.append(f"{ZERO}: {line}")
+            if name.endswith(".rb") and line.strip(" [](){},;") and font.hidden(line, ZERO): wrong.append(f"{ZERO}: {line}")
     assert not wrong, wrong
     left = [l for l in (HERE / "samples/main.rs").read_text("utf8").splitlines() if l and not font.hidden(l)]
     return "samples: Ruby and others stay visible. Rust still showing: " + " / ".join(l.strip() for l in left)
@@ -90,9 +96,7 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(6) as pool:
         jobs = [pool.submit(styles), pool.submit(samples), pool.submit(typing, rust)]
         for name in corpus.SETS:
-            lines = corpus.lines(name)
-            corpus.random.Random(3).shuffle(lines)
-            jobs.append(pool.submit(check, name, lines[:n]))
+            jobs.append(pool.submit(check_corpus, name, n))
         bad = 0
         for job in jobs:
             try: print("ok  ", job.result())

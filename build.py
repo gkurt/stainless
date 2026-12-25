@@ -299,7 +299,7 @@ def build(style="Redacted", machines=None, zero=None):
 
 
 def main():
-    machines, zero = pack(RUST, 250), pack(SHARED, 250)
+    machines, zero = pack(RUST), pack(SHARED)
     print("machines:", [f"{len(m[1])} states" for m in machines + zero])
     (HERE / "dist").mkdir(exist_ok=True)
     with ProcessPoolExecutor(4) as pool:

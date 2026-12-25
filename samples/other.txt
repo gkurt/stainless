@@ -27,3 +27,49 @@ let us go; if we wait, we miss it.
 if a.ok && b.Get().Ready {
 if p := &cart; *p.n > 1 {
 for !done() && n < 3 {
+package main
+type Cart struct {
+type Reader interface { Read(p []byte) (n int, err error) }
+if v, ok := m[key]; ok {
+switch v := x.(type) {
+go func() { ch <- 1 }()
+defer mu.Unlock()
+var a [5]int
+.card::before, .card::after {
+a::after {
+li::marker { color: red; }
+.tabs::part(label) { gap: 4px; }
+html::view-transition-old(root) { animation: none; }
+input::placeholder,
+--ink: oklch(20% 0 0); color: var(--ink);
+@media (width < 40rem) {
+<div class="card" data-controller="card"><%= link_to card.title, card %></div>
+<% @cards.each do |card| %>
+<Card key={card.id} onClick={() => open(card)} />
+components: { Card, Board },
+const [open, setOpen] = useState<boolean>(false);
+type Output = z.infer<typeof schema>
+type Props = { name: string; size?: number };
+let result = await fetch(url);
+let match = text.match(/x/);
+if (!ok) throw new Error("no");
+items.forEach((x) => console.log(x));
+items.map(x => x.id)
+x => x + 1,
+promise.then(() => {
+$("#cart").on("click", function () {
+const f = a || {};
+for f in *.txt; do echo "$f"; done
+if [ -z "$FOO" ]; then exit 1; fi
+curl -s https://example.com | jq '.items[]' > out.json
+name: Deploy
+  - run: bundle exec rails test
+Q: What is it? A: None, sort of.
+Some people (me included) like it. None of us mind.
+Move || stay, that is the question.
+It costs 5 units; the size is 32.
+class Foo(Bar): pass
+print(f"{x!r}")
+x: Optional[int] = None
+    name=None,
+lambda x: x + 1

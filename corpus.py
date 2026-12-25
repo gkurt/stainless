@@ -1,5 +1,5 @@
 """Measure the rules on code found on this machine: how much Rust is caught, how much else is."""
-import random, re, sys
+import os, random, re, sys
 from itertools import islice
 from pathlib import Path
 from rules import RUST, SHARED
@@ -13,27 +13,41 @@ SETS = {
     "JavaScript": (Path(__file__).parent.parent, ".js"),
 }
 
+# Everything under these folders, for languages that turn up all over the place.
+LAB, CODE = Path(__file__).parent.parent, HOME / ".vscode/extensions"
+for name, root, ext in (("C++", HOME / "AppData/Local/emsdk/upstream/emscripten", ".cpp"), ("CSS", LAB, ".css"),
+                        ("Markdown", CODE, ".md"), ("Kotlin", LAB / "altx", ".kt")):
+    SETS[name] = root, ext
+
 def files(root, ext, n, rng):
     # Sample folders first: walking everything would take minutes.
     tops = [p for d in root.iterdir() if d.is_dir() for p in ([d] if root.name in ("include", "Lib") else d.iterdir())]
     if ext in (".ts", ".js"):
         tops = [p for d in root.iterdir() if (d / "node_modules").is_dir() for p in (d / "node_modules").iterdir()]
+    if ext in (".cpp", ".css", ".md", ".kt"):
+        found = []
+        for folder, dirs, names in os.walk(root):
+            found += [Path(folder, n) for n in names if n.endswith(ext)]
+            if len(found) > 4 * n: break
+        rng.shuffle(found)
+        return found[:n]
     tops.append(root) if root.name in ("include", "Lib") else None
-    rng.shuffle(tops)
+    tops.sort(); rng.shuffle(tops)
     out = []
     for t in tops:
         if t.is_dir():
             it = t.glob("*" + ext) if t == root else t.rglob("*" + ext)
-            out += [p for p in islice(it, 12) if ".min." not in p.name]
+            some = [p for p in islice(it, 60) if ".min." not in p.name]
+            out += rng.sample(some, min(3, len(some)))  # few files from many projects
         if len(out) >= n: break
     return out[:n]
 
-def lines(name, n=300, seed=1):
+def lines(name, n=900, seed=1):
     root, ext = SETS[name]
     if not root.is_dir(): return []
     out = []
     for p in files(root, ext, n, random.Random(seed)):
-        try: out += [l.rstrip().replace("\t", "    ") for l in p.read_text("utf8").splitlines()[:1500]]
+        try: out += [l.rstrip().replace("\t", "    ") for l in p.read_text("utf8").splitlines()[:300]]
         except (UnicodeDecodeError, OSError): pass
     return [l for l in out if l.strip() and len(l) < 200]
 
